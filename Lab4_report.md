@@ -1,8 +1,6 @@
 # Lab4 CacheLab 实验报告
 
-**姓名**：【蔡靖楠】　**学号**：【24301020011】
-
----
+姓名 / 学号：（QWQ我就不填了）
 
 ## 一、实验环境与方法
 
@@ -10,7 +8,7 @@
 - Part A：先 `make clean && make`，再用 `./test-csim` 与自带的 `./csim-ref` 逐例对拍，比较 hits / misses / evictions 三个计数，并用 `-v` 模式逐行比对输出。
 - Part B / C：`./test-trans`、`./test-mul` 先用 `tracegen` 检查正确性，再由 valgrind 的 lackey 抓访存 trace，过滤掉栈（地址 ≥ 0xffffffff）后交给 `csim-ref` 在 s = 5、E = 1、b = 5 的缓存上计数。
 - Bonus：`./test-solver -i 学号` 会为每个神秘缓存在新进程里跑一次 `./solver`，并比对报告值。
-- 四个部分均无编译警告，最终 `python3 driver.py -i 24301020011` 得 110.000 / 110。
+- 四个部分均无编译警告，最终 `python3 driver.py -i 学号` 得 110.000 / 110。
 
 | 部分 | 实测 | 满分 |
 | --- | ---: | ---: |
@@ -220,12 +218,26 @@ Summary for official submission (func 0): correctness=1 misses=3736
 
 ### E = 4 时 LRU 与 FIFO 从哪一步开始不同
 
-同一组依次装入 f0、f1、f2、f3（此时组满），再访问一次 f0（命中），最后调入新块 f4：
+取同一组的 5 个块 f0、f1、f2、f3、f4（块号相差 1024 即可保证同组），按下面这串访问走：
 
-- **FIFO**：按调入顺序换出最早的 f0。
-- **LRU**：f0 刚被访问过，最久未用的是 f1，换出 f1。
+```
+load f0, load f1, load f2, load f3, load f0, load f4, load f0, load f1
+```
 
-所以分歧出现在"调入 f4 之后"，只要重读 f0 和 f1 就能分开：LRU 下 f0 命中、f1 缺失，FIFO 下正好相反。RANDOM 两种都可能出现，重复 16 次取多数即可，误判概率不超过 `(2/E)^16`，E = 2 时也只有 1.5×10⁻⁵。
+| 步 | 访问 | FIFO 结果 | LRU 结果 | 此时组内顺序（FIFO / LRU） |
+| --- | --- | --- | --- | --- |
+| 1 | load f0 | miss | miss | f0 / f0 |
+| 2 | load f1 | miss | miss | f0 f1 / f0 f1 |
+| 3 | load f2 | miss | miss | f0 f1 f2 / f0 f1 f2 |
+| 4 | load f3 | miss | miss | f0 f1 f2 f3 / f0 f1 f2 f3 |
+| 5 | load f0 | hit | hit | f0 f1 f2 f3 / f1 f2 f3 f0 |
+| 6 | load f4 | miss，换出 f0 | miss，换出 f1 | f1 f2 f3 f4 / f2 f3 f0 f4 |
+| 7 | load f0 | **miss** | **hit** | —— 第 7 步开始不同 |
+| 8 | load f1 | **hit** | **miss** | 正好相反 |
+
+前 6 步两者完全一致，**分歧出现在第 7 步重读 f0**：FIFO 在第 6 步按"最早调入"换掉了 f0，LRU 因为第 5 步刚访问过 f0，换掉的是 f1。所以判据就是"第 7、8 步哪个命中"，一次试验即可分开，不需要更多探测。
+
+RANDOM 两种结果都可能出现，重复 16 次取多数即可，误判概率不超过 `(2/E)^16`，E = 2 时也只有 1.5×10⁻⁵。
 
 ### 验证记录
 
@@ -247,13 +259,26 @@ Policy right (with geometry, E > 1): 6/6
 
 八个缓存全部答对，几何参数 8/8、写分配 8/8、替换策略 6/6，合计 10 分。八个缓存一共用了 1790 次探测，离 1 000 000 的上限和 30 秒的时限都很远；其中 E = 1 的两个缓存只用了 61 和 69 次。
 
-为了确认公式不是碰巧对上，另外用 `-c` 手动构造了几组合成缓存：`-c 3,9,16,LRU,0`、`-c 7,1,2,FIFO,1`、`-c 4,5,12,RANDOM,0`，结果同样全部正确，说明判据在 b、s、E 的取值边界上也成立。
+为了确认公式不是碰巧对上，又用 `-c` 手动构造了几组合成缓存，专门挑取值范围的两端（大 E、小 s、大 b）和三种策略：
+
+```
+$ ./test-solver -c 3,9,16,LRU,0
+Answer: b=3 s=9 E=16 LRU wa=0 (1225 probes)
+
+$ ./test-solver -c 7,1,2,FIFO,1
+Answer: b=7 s=1 E=2 FIFO wa=1 (111 probes)
+
+$ ./test-solver -c 4,5,12,RANDOM,0
+Answer: b=4 s=5 E=12 RANDOM wa=0 (755 probes)
+```
+
+三种人工指定的缓存也全部答对，说明判据在 b、s、E 的边界取值上同样成立，而不只是对付练习缓存的分布。
 
 ## 六、运行结果
 
 ```
 $ make clean && make
-$ python3 driver.py -i 24301020011
+$ python3 driver.py -i 学号
 
 Cache Lab summary:
                         Points   Max pts      Misses
