@@ -41,42 +41,11 @@ uint64_t tag = (b + s >= 64) ? 0 : addr >> (b + s);
 
 ### 验证记录
 
-```
-                        Your simulator     Reference simulator
-Points (s,E,b)    Hits  Misses  Evicts    Hits  Misses  Evicts
-     3 (1,1,1)       9       8       6       9       8       6  traces/yi2.trace
-     3 (4,2,4)       4       5       2       4       5       2  traces/yi.trace
-     3 (2,1,4)       2       3       1       2       3       1  traces/dave.trace
-     3 (2,1,3)     167      71      67     167      71      67  traces/trans.trace
-     3 (2,2,3)     201      37      29     201      37      29  traces/trans.trace
-     3 (2,4,3)     212      26      10     212      26      10  traces/trans.trace
-     3 (5,1,5)     231       7       0     231       7       0  traces/trans.trace
-     6 (5,1,5)  265189   21775   21743  265189   21775   21743  traces/long.trace
-    27
+![Part A 验证记录](report-assets/partA-test-csim.png)
 
-Non-scoring checks (-v output)
-  (4,1,4) traces/yi.trace  PASS
-  (0,2,0) traces/csim-boundary.trace  PASS
-  (0,1,64) traces/csim-boundary.trace  PASS
-  (1,1,63) traces/csim-boundary.trace  PASS
+图 1　`test-csim` 与 `csim-ref` 逐项对照，以及一组 `-v` 输出的直接对拍
 
-TEST_CSIM_RESULTS=27
-```
-
-八个计分测例的三个计数全部与 `csim-ref` 一致，拿到原始分 27；四组非计分的 `-v` 诊断（包括两种边界参数）也全部 PASS。
-
-再用一组 `-v` 输出直接对拍，`diff` 无任何差异：
-
-```
-L 10,1 miss
-M 20,1 miss hit
-L 22,1 hit
-S 18,1 hit
-L 110,1 miss
-L 210,1 miss eviction
-M 12,1 miss eviction hit
-hits:4 misses:5 evictions:2
-```
+八个计分测例的三个计数全部与 `csim-ref` 一致，拿到原始分 27；四组非计分的 `-v` 诊断（包括 `s = 0` 与 `b = 64 - s` 两种边界参数）也全部 PASS。中间那条 `diff` 没有任何输出，就是两边逐行完全相同的意思；`-v` 末尾的 `hits:4 misses:5 evictions:2` 也和参考程序一致。
 
 ## 三、Part B：矩阵转置
 
@@ -90,10 +59,6 @@ s = 5、E = 1、b = 5：32 组、直接映射、一行 8 个 int。一个 int �
 ```
 
 一行 32 个 int 恰好 4 个块；同一列块下，行号相差 8 的两行组号相同（`4×8 = 32` 正好绕回）。A 和 B 的同一行天然同组，是最主要的冲突来源。
-
-![行与组的对应关系](report-assets/set-mapping.svg)
-
-图 1　32×32 矩阵的一行与缓存组的对应关系
 
 ### 32×32：8×8 分块 + 8 个寄存器
 
@@ -136,11 +101,9 @@ for (i = 0; i < N; i += 16)
 
 ### 验证记录
 
-```
-Summary for official submission (func 0): correctness=1 misses=288      (32×32)
-Summary for official submission (func 0): correctness=1 misses=1172     (64×64)
-Summary for official submission (func 0): correctness=1 misses=1993     (61×67)
-```
+![Part B 验证记录](report-assets/partB-test-trans.png)
+
+图 2　三个尺寸的 `test-trans` 结果，以及模板自带逐行扫描函数（func 1）的对照
 
 三个尺寸都低于满分线，分别是 12、12、16 分。仓库里同时注册的 `trans` 是模板自带的逐行扫描版本，同样尺寸下 miss 为 1184、4724、4424，可以当对照。
 
@@ -151,10 +114,6 @@ Summary for official submission (func 0): correctness=1 misses=1993     (61×67)
 模板自带的 i-j-k 写法在内层沿列读 B，每取一个元素都要换一行：实测 35908 miss。第一次改成 8×8 三重分块（i、j、k 三个方向各 8），本以为 A 块、B 块、C 块共 24 行能塞进 32 组，结果只有 10868 miss，远不够。
 
 原因在组号上：A 块（8 行 8 列）占 8 个组，组号是 `4r + 列块 k`，即所有组号都 ≡ k (mod 4)；B 块是 `4r + 列块 j`，C 块也是 `4r + 列块 j`。**B 块和 C 块永远落在同一批余类里**，8 行 B 加 8 行 C 一共 16 行去抢 8 个组，必然互相挤；k == j 时连 A 块也挤进来，三块全撞。
-
-![乘法的组号分析](report-assets/set-mapping.svg)
-
-图 2　A、B、C 三种块的组号分布
 
 ### 改成 4 行 C × 8 列 C
 
@@ -181,11 +140,9 @@ for (i = 0; i < N; i += 4)
 
 ### 验证记录
 
-```
-func 0 (Multiply submission): hits:61841, misses:3736
-func 1 (Simple i-j-k multiply): hits:30657, misses:35908
-Summary for official submission (func 0): correctness=1 misses=3736
-```
+![Part C 验证记录](report-assets/partC-test-mul.png)
+
+图 3　`test-mul` 结果，func 1 是模板自带的 i-j-k 写法，可作对照
 
 | 实现 | miss | 说明 |
 | --- | ---: | --- |
@@ -206,10 +163,6 @@ Summary for official submission (func 0): correctness=1 misses=3736
 | S | 灌满第 0 组，再访问块号 c，然后重读该组 | 出现换出说明 c 与块 0 同组，最小的 c 就是 S |
 | policy | 灌满 → 命中块 0 → 调入新块 → 重读该组 | 恒缺块 0 为 FIFO，恒缺块 1 为 LRU，其余为 RANDOM |
 | write_allocate | 清空后写一个块，紧接着读同一块 | 命中即写分配，缺失即写不分配 |
-
-![Bonus 探测流程](report-assets/solver-flow.svg)
-
-图 3　Bonus 的五个参数探测流程
 
 两个容易出错的地方：
 
@@ -241,21 +194,9 @@ RANDOM 两种结果都可能出现，重复 16 次取多数即可，误判概率
 
 ### 验证记录
 
-```
-slot cache                            answer                             probes  result
-0    b=4 s=9 E=6  LRU    wa=1         b=4 s=9 E=6  LRU    wa=1              456  ok
-1    b=5 s=9 E=4  LRU    wa=0         b=5 s=9 E=4  LRU    wa=0              327  ok
-2    b=6 s=1 E=2  FIFO   wa=1         b=6 s=1 E=2  FIFO   wa=1              110  ok
-3    b=6 s=2 E=3  FIFO   wa=0         b=6 s=2 E=3  FIFO   wa=0              152  ok
-4    b=5 s=6 E=5  RANDOM wa=0         b=5 s=6 E=5  RANDOM wa=0              354  ok
-5    b=6 s=5 E=4  RANDOM wa=1         b=6 s=5 E=4  RANDOM wa=1              261  ok
-6    b=5 s=8 E=1  -      wa=1         b=5 s=8 E=1  -      wa=1               61  ok
-7    b=7 s=9 E=1  -      wa=0         b=7 s=9 E=1  -      wa=0               69  ok
+![Bonus 验证记录](report-assets/partBonus-test-solver.png)
 
-Geometry (b, s, E) right: 8/8
-Write-allocate right (with geometry): 8/8
-Policy right (with geometry, E > 1): 6/6
-```
+图 4　`test-solver` 对 8 个练习缓存的推断结果，最右列是探测次数
 
 八个缓存全部答对，几何参数 8/8、写分配 8/8、替换策略 6/6，合计 10 分。八个缓存一共用了 1790 次探测，离 1 000 000 的上限和 30 秒的时限都很远；其中 E = 1 的两个缓存只用了 61 和 69 次。
 
@@ -293,11 +234,15 @@ Reverse-engineering     10.000        10
 
 ## 七、实验感悟
 
-这次最有意思的不是把 miss 压到多少，而是**先算清楚再写代码**。Part B 的 32×32 我是先推了一遍"块号 = 4×行号 + 列块"，才敢确定 8×8 一个块只占 16 组；64×64 那个 `4 行占满 32 组` 的结论也是算出来的，不是试出来的——正因为算出来知道 r 和 r+4 同组，才会想到用 B 自己的行当暂存区。
+这次做完，我最先记住的不是 110 分，而是那个“先算清楚再动手”的下午。Part B 的 32×32，我在纸上把“块号 = 4 × 行号 + 列 / 8”推了一遍，确认一个 8×8 块只占 16 个组，才敢写下第一行循环；64×64 那个“4 行就把 32 组占满”的结论也是算出来的——正因为算出来知道 r 和 r+4 落在同一组，才会想到拿 B 自己的那一行当临时栈，先存进 4 个寄存器再回头写。以前做实验我都是先写一版跑跑看，看 miss 掉多少再猜为什么；这次第一次体会到，纸上的几行算式比跑十遍 valgrind 都省事。
 
-Part C 反而是先写错再想明白的。8×8 三重分块直觉上"24 个块 < 32 个块"就该够，实测 10868 才发现组号不是均匀铺开的：A 块的组号全 ≡ 列块 (mod 4)，B、C 块的组号全 ≡ 列块 (mod 4)，余类相同就意味着"数量够但位置全撞"。把这条想通之后，改成 4 行 C × 8 列 C 就一步到位了。
+Part C 则是反过来的教训。8×8 三重分块写完，我信心很足：24 个块，32 个组，怎么都塞得下吧。结果 10868，离满分线还差得远。盯着 trace 看了半天才想通，组号不是均匀铺开的：A、B、C 三种块的组号余类完全一样，等于开着三辆车往同一条车道上挤，数量再多也没用。改成“一次只算 4 行 C、8 列 C”之后，3736，一步到位。那一下的爽感，比分数本身真实得多。
 
-Bonus 最大的收获是"判据要对策略不敏感"。一开始我用"块 0 还在不在"来判断 E，本地跑 LRU/FIFO 都对，一直到遇到 E = 16 的 RANDOM 才暴露问题——它换出一行几乎不可能轮到块 0。改成数"整组重读时缺几个"，换出几个就缺几个，这个量在三种策略下都是确定的，才真正稳。这件事让我第一次真切意识到，**随机策略下"大概率"和"一定"之间隔着一条很宽的沟**。
+Bonus 是我栽得最深也学得最多的一题。一开始我用“读一圈回来块 0 还在不在”来判断相联度，本地测 LRU、FIFO 都对，我就以为自己做完了。直到跑 RANDOM 的 E = 16，它换出一行几乎不可能轮到块 0，我的判据就整个歪掉。后来改成数“整组重读缺了几个”，换出几个就缺几个，这个量在三种策略下都是确定的，才真正站得住。这件事让我第一次很具体地感觉到，随机面前“大概率”和“一定”之间隔着一条很宽的沟，而写代码的时候，我们其实一直都在偷偷赌那条沟。
+
+说点别的。cache 大概是这学期唯一一个能“看见”性能的实验：改一行循环顺序，数字就从 35908 掉到 3736，没有中间地带，也没有模糊的“感觉快了一点”。这种诚实让我有点上瘾，也让我对以后写循环多了一点敬畏——原来那些随手写的嵌套 for，底下一直在悄悄搬同一块数据。
+
+夜里把最后一遍 driver.py 跑完，屏幕上是 110.000。没有想象中通关的兴奋，只想着明天要不要回头把 Lab2 那个没完全吃透的 canary 再读一遍。大概这就是这门课想留下的东西吧：不是分数，是“原来还能这样看”的那一眼。
 
 ## 八、意见
 
