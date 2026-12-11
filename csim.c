@@ -58,8 +58,47 @@ static void usage(const char *prog)
  */
 static void access_cache(uint64_t addr)
 {
-    (void)addr;
-    (void)tick;
+    /* 组索引取 b 之后的 s 位；s == 0 时只有一组，tag 直接从 b 位开始 */
+    uint64_t set_mask = ((uint64_t)1 << s) - 1;
+    uint64_t set = s == 0 ? 0 : (addr >> b) & set_mask;
+    /* b + s == 64 时整条地址都在组内，没有 tag 位，移位 64 位是未定义行为 */
+    uint64_t tag = (b + s >= 64) ? 0 : addr >> (b + s);
+
+    line_t *lines = cache + (size_t)set * E;
+    line_t *victim = NULL;
+    int i;
+
+    /* 命中：刷新使用时间即可 */
+    for (i = 0; i < E; i++) {
+        if (lines[i].valid && lines[i].tag == tag) {
+            lines[i].last_used = ++tick;
+            hits++;
+            if (verbose)
+                printf(" hit");
+            return;
+        }
+    }
+
+    /* 缺失：优先用无效行，全部有效时按 LRU 挑出最久没被访问的那一行 */
+    misses++;
+    for (i = 0; i < E; i++) {
+        if (!lines[i].valid) {
+            victim = &lines[i];
+            break;
+        }
+        if (victim == NULL || lines[i].last_used < victim->last_used)
+            victim = &lines[i];
+    }
+    if (victim->valid) {
+        evictions++;
+        if (verbose)
+            printf(" miss eviction");
+    } else if (verbose) {
+        printf(" miss");
+    }
+    victim->valid = 1;
+    victim->tag = tag;
+    victim->last_used = ++tick;
 }
 
 /* replay - run every data access in the trace through the cache */
